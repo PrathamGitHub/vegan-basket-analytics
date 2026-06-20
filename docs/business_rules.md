@@ -1,8 +1,8 @@
 # Vegan Basket — Business Rules
 
-> **Status:** Draft — source of truth for ETL implementation  
-> **Last updated:** 2026-06-20  
-> **Source system:** Google Form → Google Sheet  
+> **Status:** Draft — source of truth for ETL implementation
+> **Last updated:** 2026-06-20
+> **Source system:** Google Form → Google Sheet
 > **Sheet ID:** `1hY17FV_LLYVDLe1zKAaVVV4GkyIrZ1GXMbeeL65mLRI`
 
 ---
@@ -76,9 +76,13 @@ flowchart TD
 | Qty > 0, Payment = 0 | **Inventory Purchase** | Goods received; amount owed to vendor (credit purchase) |
 | Qty = 0, Payment > 0 | **Vendor Payment** | Payment to vendor with no goods movement (settling outstanding balance) |
 | Qty > 0, Payment > 0 | **Inventory Purchase** + **Vendor Payment** | Goods received and partial/full payment made in same entry |
+| Qty = 0, Payment < 0 | **Vendor Payment Refund** | Refund or adjustment to vendor (no goods movement); DQ `warning` |
+| Qty > 0, Payment < 0 | **Inventory Purchase** + **Vendor Payment Refund** | Goods received with refund/adjustment in same entry; DQ `warning` |
 | Qty = 0, Payment = 0 | **Invalid** | No business activity — flag for data quality review |
 
-**Payment semantics (Purchase):** `Payment (Rs)` = amount **paid to** the vendor in this transaction.
+**Payment event trigger:** A payment/collection event is created when `payment_rs != 0` (positive payments/collections or negative refunds/adjustments).
+
+**Payment semantics (Purchase):** `Payment (Rs)` = amount **paid to** the vendor in this transaction (negative = refund to vendor).
 
 ### 2.3 Sale Rules
 
@@ -87,9 +91,11 @@ flowchart TD
 | Qty > 0, Payment = 0 | **Customer Sale** | Goods delivered; amount owed by customer (credit sale) |
 | Qty = 0, Payment > 0 | **Customer Collection** | Payment received from customer with no goods movement |
 | Qty > 0, Payment > 0 | **Customer Sale** + **Customer Collection** | Goods delivered and partial/full payment received in same entry |
+| Qty = 0, Payment < 0 | **Customer Collection Refund** | Refund or adjustment to customer (no goods movement); DQ `warning` |
+| Qty > 0, Payment < 0 | **Customer Sale** + **Customer Collection Refund** | Goods delivered with refund/adjustment in same entry; DQ `warning` |
 | Qty = 0, Payment = 0 | **Invalid** | No business activity — flag for data quality review |
 
-**Payment semantics (Sale):** `Payment (Rs)` = amount **received from** the customer in this transaction.
+**Payment semantics (Sale):** `Payment (Rs)` = amount **received from** the customer in this transaction (negative = refund to customer).
 
 ### 2.4 Quantity Aggregation Rule
 
@@ -198,7 +204,7 @@ line_value = product_qty × applicable_rate
 > **Assumption:** Each row pertains to exactly one counterparty. The inactive field should be blank.
 
 > **Open question:** Are rows with both names populated valid? How should they be handled?
-> **Answer:** Purchase row expects a vendor name, and a sale row expects a customer name. If a row has both names populated, it is invalid and should be flagged.
+> **Answer:** Invalid input — flag as DQ `warning`, load the row, and use `transaction_type` to determine the active counterparty (`Purchase` → vendor; `Sale` → customer).
 
 ### 5.2 Counterparty Master Data
 
@@ -242,10 +248,10 @@ ELSE:
 | Condition | Payment Mode |
 |---|---|
 | Payment = 0 | Not required; may be blank |
-| Payment > 0 | Required; must be `Cash` or `Online` |
+| Payment ≠ 0 | Must resolve to `Cash` or `Online`; if blank at source, **default to `Cash`** in staging (DQ `warning`) |
 
 > **Open question:** Is Payment Mode required when Payment > 0? What is the default if blank?
-> **Answer:** Payment mode is required when Payment > 0. The default if blank is Cash.
+> **Answer:** When `payment_rs != 0`, payment mode must be `Cash` or `Online`. If blank at source, staging defaults to `Cash` and records a DQ `warning` (row is not quarantined).
 
 ---
 
@@ -352,11 +358,11 @@ See consolidated list in [architecture_decisions.md](./architecture_decisions.md
 1. **Missing rate:** Reject, flag, or zero-value?
 > **Answer:** Flag the row and the missing rate.
 2. **Both vendor and customer populated:** Valid or error?
-> **Answer:** Invalid and should be flagged.
+> **Answer:** Invalid input — DQ `warning`; load row; use `transaction_type` for counterparty.
 3. **Negative quantities:** Allowed?
 > **Answer:** No, quantities cannot be negative.
 4. **Negative payments:** Allowed (refunds/adjustments)?
-> **Answer:** Yes, refunds/adjustments are allowed. 
+> **Answer:** Yes — allowed as refunds/adjustments with DQ `warning`; payment events created when `payment_rs != 0`.
 5. **Future transaction dates:** Allowed? Rate behavior?
 > **Answer:** No, the transaction date should not be in the future.
 6. **Payment-in-same-row:** Settlement against what balance?
@@ -368,10 +374,10 @@ See consolidated list in [architecture_decisions.md](./architecture_decisions.md
 9. **"Pannet" spelling:** Confirm intended name (Punnet?).
 > **Answer:** Yes, "Pannet" is the correct spelling.
 10. **Payment Mode when Payment = 0:** Must it be blank?
-> **Answer:** Payment mode is required when Payment > 0. The default if blank is Cash.
+> **Answer:** Not required when `payment_rs = 0`. When `payment_rs != 0`, blank source values default to `Cash` with DQ `warning`.
 11. **Partial rate rows:** If a rate row has blank product rate, inherit previous or error?
 > **Answer:** Error (missing_rate)
 12. **Duplicate form submissions:** Deduplication strategy?
-> **Answer:** Flag the duplicate submission and load the first one.
+> **Answer:** Flag duplicate submissions as DQ `warning` and **load both** rows (no automatic deduplication).
 13. **Backdated rate entries:** If a new rate is inserted with past effective_from, does it retroactively affect already-processed transactions?
 > **Answer:** No, the new rate should not retroactively affect already-processed transactions.

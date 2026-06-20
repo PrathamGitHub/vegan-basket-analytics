@@ -1,7 +1,7 @@
 # Vegan Basket — Metric Definitions
 
-> **Status:** Draft — source of truth for ETL implementation  
-> **Last updated:** 2026-06-20  
+> **Status:** Draft — source of truth for ETL implementation
+> **Last updated:** 2026-06-20
 > **Depends on:** [business_rules.md](./business_rules.md), [data_dictionary.md](./data_dictionary.md)
 
 ---
@@ -496,6 +496,63 @@ flowchart BT
 6. **Daily vs monthly** official reporting cadence?
 > **Answer:** The official reporting cadence is daily.
 7. Should unmatched-rate rows appear in a separate "unvalued" metric?
-> **Answer:** Yes, unmatched-rate rows should appear in a separate "unvalued" metric.
+> **Answer:** Yes, unmatched-rate rows should appear in a separate `unvalued_sales_rs` metric (see §15.2).
 8. Are there KPI targets / thresholds to document?
-> **Answer:** Yes, there are KPI targets / thresholds to document.
+> **Answer:** Yes — provisional targets in [§15](#15-kpi-targets-provisional). Final values subject to client review.
+
+---
+
+## 15. KPI Targets (Provisional)
+
+> **Status:** Working assumptions for dashboard alerts and go-live gates. **Subject to client review** — treat as starting points, not contractual SLAs.
+
+Targets apply to **active rows only** (`is_deleted = false`) unless noted.
+
+### 15.1 Data Quality & Pipeline
+
+| KPI | Target | Warning | Critical | Notes |
+|---|---|---|---|---|
+| `data_quality_error_rate` | ≤ 3% | > 5% | > 10% | Per load; aligns with go-live gate |
+| `data_quality_warning_rate` | ≤ 10% | > 15% | > 25% | Includes refunds, duplicate flags |
+| `rate_match_rate` | ≥ 98% | < 95% | < 90% | Inventory lines with matched rates |
+| `quarantine_new_errors` | 0 | ≥ 1 | ≥ 5 | New error-severity rows per load |
+| `pipeline_runtime_minutes` | ≤ 3 | > 5 | > 10 | End-to-end extract + dbt |
+| `pipeline_success_rate` (monthly) | 100% | < 100% | 2 consecutive failures | Daily scheduled run |
+| `source_rows_soft_deleted` (per load) | 0 | ≥ 1 | ≥ 5 | Unexpected deletions — review with operator |
+
+### 15.2 Financial & Operational (Monthly unless noted)
+
+| KPI | Target | Warning | Critical | Notes |
+|---|---|---|---|---|
+| `gross_margin_pct` | 18–22% | < 15% | < 10% | Company-level; simple COGS model |
+| `collection_rate_pct` | ≥ 85% | < 75% | < 60% | Collections ÷ gross revenue in period |
+| `total_ar_outstanding` | Trend stable | +20% MoM | +40% MoM | No fixed cap; monitor trend |
+| `total_ap_outstanding` | Trend stable | +20% MoM | +40% MoM | No fixed cap; monitor trend |
+| `inventory_on_hand_qty_kg` (any product) | ≥ 0 kg | — | < 0 kg | Hard business rule — any negative triggers review |
+| `unvalued_sales_rs` share of revenue | ≤ 2% | > 5% | > 10% | Unmatched-rate sale value ÷ gross revenue |
+| `transaction_count` (daily) | 5–40 | < 3 | 0 on weekday | Low-volume produce trading baseline |
+| `gross_revenue` (daily, informational) | ₹25,000–₹75,000 | < ₹10,000 | ₹0 on weekday | Planning baseline only |
+
+### 15.3 Alert Routing
+
+| Severity | Channel | Response |
+|---|---|---|
+| Critical | Telegram (immediate) | Investigate same business day |
+| Warning | Telegram (daily digest) | Review within 2 business days |
+| Info | Dashboard only | No action required |
+
+### 15.4 Fiscal & Reporting Context
+
+| Setting | Value |
+|---|---|
+| Fiscal year | April 1 – March 31 (IST) |
+| Official cadence | Daily operational review; monthly P&L summary |
+| Timezone | Asia/Kolkata |
+
+### 15.5 Review Checklist (Client Sign-off)
+
+- [ ] Confirm gross margin target band for product mix
+- [ ] Confirm collection rate target vs credit terms with key customers
+- [ ] Confirm daily revenue baseline range
+- [ ] Confirm acceptable source-row deletion count per load (expected vs alert)
+- [ ] Confirm Telegram recipients for critical alerts

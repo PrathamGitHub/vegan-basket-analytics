@@ -1,7 +1,7 @@
 # Vegan Basket — Data Quality Rules
 
-> **Status:** Draft — source of truth for ETL implementation  
-> **Last updated:** 2026-06-20  
+> **Status:** Draft — source of truth for ETL implementation
+> **Last updated:** 2026-06-20
 > **Depends on:** [business_rules.md](./business_rules.md), [data_dictionary.md](./data_dictionary.md)
 
 ---
@@ -49,6 +49,8 @@ Applied when reading from Google Sheets API.
 | `ingest_empty_sheet` | Sheet has data | `error` | Sheet has only header row | Abort load; alert |
 | `ingest_row_empty` | Non-empty rows | `warning` | Row has all blank values | Skip row; log |
 | `ingest_api_failure` | API connectivity | `error` | Google Sheets API error | Retry; alert on exhaustion |
+| `ingest_source_row_deleted` | Source row removed | `warning` | `source_row_id` missing from current extract vs prior load | Soft-delete staging + facts |
+| `ingest_source_row_reactivated` | Deleted row reappeared | `info` | Previously soft-deleted `source_row_id` present again | Clear soft-delete; load |
 
 ---
 
@@ -66,17 +68,18 @@ Applied when reading from Google Sheets API.
 | `stg_txn_customer_required` | Customer on sale | `error` | `transaction_type = Sale` AND `customer_name` IS NULL/blank | Quarantine row |
 | `stg_txn_vendor_on_sale` | No vendor on sale | `warning` | `transaction_type = Sale` AND `vendor_name` IS NOT NULL/blank | Flag; load |
 | `stg_txn_customer_on_purchase` | No customer on purchase | `warning` | `transaction_type = Purchase` AND `customer_name` IS NOT NULL/blank | Flag; load |
-| `stg_txn_payment_negative` | Non-negative payment | `error` | `payment_rs` < 0 | Quarantine row |
+| `stg_txn_both_counterparties` | Single counterparty expected | `warning` | Both `vendor_name` AND `customer_name` are NOT NULL/blank | Flag; load; use `transaction_type` for active counterparty |
+| `stg_txn_payment_negative` | Refund/adjustment payment | `warning` | `payment_rs` < 0 | Flag; load (refund/adjustment) |
 | `stg_txn_qty_negative` | Non-negative quantities | `error` | Any product qty < 0 | Quarantine row |
 | `stg_txn_payment_mode_invalid` | Valid payment mode | `error` | `payment_mode` NOT IN (`Cash`, `Online`, NULL, '') | Quarantine row |
-| `stg_txn_payment_mode_required` | Payment mode when paid | `error` | `payment_rs` > 0 AND `payment_mode` IS NULL/blank | Quarantine row |
+| `stg_txn_payment_mode_default` | Payment mode default | `warning` | `payment_rs` != 0 AND `payment_mode` IS NULL/blank | Auto-default to `Cash` in staging; flag |
 | `stg_txn_noop_row` | Row has activity | `error` | `total_qty_kg = 0` AND `payment_rs = 0` | Quarantine row |
 | `stg_txn_qty_not_numeric` | Numeric quantities | `error` | Product qty fails cast to DECIMAL | Quarantine row |
 | `stg_txn_payment_not_numeric` | Numeric payment | `error` | `payment_rs` fails cast to DECIMAL | Quarantine row |
 | `stg_txn_name_whitespace` | Trimmed names | `warning` | Leading/trailing whitespace in names | Auto-trim; flag original |
 | `stg_txn_duplicate_submission` | Duplicate detection | `warning` | Identical row within 60 seconds | Flag; load both |
 
-> **Open question:** Should `stg_txn_payment_negative` and `stg_txn_qty_negative` be `warning` instead to support refunds/adjustments?
+> **Resolved:** Negative payments are supported as refunds/adjustments (`stg_txn_payment_negative` = `warning`). Quantities remain `error` if negative.
 
 ---
 
@@ -160,9 +163,11 @@ flowchart TD
 |---|---|---|---|---|
 | `tgt_row_count_staging` | Staging row count stable | `warning` | `COUNT(stg)` differs from prior load by > 10% | Alert |
 | `tgt_event_coverage` | All valid rows produce events | `error` | Valid staging row has zero fact events | Alert |
-| `tgt_payment_sum` | Payment totals reconcile | `warning` | `SUM(fact_payment.amount)` ≠ `SUM(stg.payment WHERE payment > 0)` | Alert |
+| `tgt_payment_sum` | Payment totals reconcile | `warning` | `SUM(fact_payment.amount)` ≠ `SUM(stg.payment WHERE payment_rs != 0)` | Alert |
 | `tgt_qty_sum` | Quantity totals reconcile | `warning` | `SUM(fact_inventory.quantity)` ≠ `SUM(stg product qtys)` | Alert |
-| `tgt_no_orphan_facts` | No orphan fact rows | `error` | Fact row without matching staging row | Alert |
+| `tgt_orphan_facts` | No orphan fact rows | `error` | Active fact row without matching active staging row | Alert |
+| `tgt_deleted_row_in_marts` | Marts exclude deleted rows | `error` | Mart row references `is_deleted = true` fact/staging row | Block publish |
+| `tgt_orphan_deleted_fact` | Deleted fact traceability | `warning` | Soft-deleted fact without staging deletion | Alert |
 | `tgt_ar_negative` | AR balance sanity | `warning` | Customer AR < −1000 Rs (configurable) | Flag for review |
 | `tgt_ap_negative` | AP balance sanity | `warning` | Vendor AP < −1000 Rs (configurable) | Flag for review |
 | `tgt_inventory_negative` | Inventory sanity | `warning` | Product on-hand qty < 0 | Flag for review |
@@ -241,7 +246,7 @@ These scenarios must pass before go-live.
 | T11 | Rate change | New rate 2026-04-01; txn before and after | Different rates applied |
 | T12 | Missing rate | Unknown vendor | `missing_counterparty` status |
 | T13 | Backdated transaction | Transaction date = 7 days ago | Uses backdated date for rate lookup |
-| T14 | Payment mode missing | Payment 100, mode blank | Quarantined (error) |
+| T14 | Payment mode missing | Payment 100, mode blank | Default to `Cash`; DQ `warning`; load |
 
 ---
 
@@ -251,7 +256,7 @@ These scenarios must pass before go-live.
 |---|---|
 | Q1 | Google Forms enforces some validation at entry; DQ is the backstop |
 | Q2 | Auto-trimming whitespace on names is acceptable |
-| Q3 | Duplicate submissions within 60s are flagged but not deduplicated automatically |
+| Q3 | Duplicate submissions within 60s are flagged as `warning` and both rows are loaded |
 | Q4 | Quarantine threshold of 5% error rate is acceptable for initial launch |
 | Q5 | Negative AR/AP beyond Rs 1000 threshold indicates data issues |
 | Q6 | Re-ingestion after source fix is the resolution path (no in-ETL correction) |
@@ -261,9 +266,9 @@ These scenarios must pass before go-live.
 ## 12. Open Questions
 
 1. Should refunds (negative payment) be supported? If yes, which rules change severity?
-> **Answer:** Yes, refunds are supported. The severity of the rules should be changed to warning.
+> **Answer:** Yes. `stg_txn_payment_negative` severity is `warning`; row loads as refund/adjustment.
 2. Duplicate submission deduplication — auto-dedupe or manual only?
-> **Answer:** Duplicate submission deduplication should be manual only.
+> **Answer:** Manual only — flag as `warning` and load both duplicate rows.
 3. Acceptable error rate threshold for production?
 > **Answer:** The acceptable error rate threshold for production is 5%.
 4. Who receives DQ alerts (email, Slack)?

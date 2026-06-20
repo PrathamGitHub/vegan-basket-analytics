@@ -1,7 +1,7 @@
 # Vegan Basket — Data Dictionary
 
-> **Status:** Draft — source of truth for ETL implementation  
-> **Last updated:** 2026-06-20  
+> **Status:** Draft — source of truth for ETL implementation
+> **Last updated:** 2026-06-20
 > **Source:** Google Sheet `1hY17FV_LLYVDLe1zKAaVVV4GkyIrZ1GXMbeeL65mLRI`
 
 ---
@@ -70,7 +70,7 @@ Raw operational entries from Google Form submissions.
 | 4 | Vendor Name | `vendor_name` | `STRING` | Conditional | — | Required for Purchase; blank for Sale |
 | 5 | Customer Name | `customer_name` | `STRING` | Conditional | — | Required for Sale; blank for Purchase |
 | 6 | Payment (Rs) | `payment_rs` | `DECIMAL(12,2)` | No | `0` | Amount paid (Purchase) or received (Sale) |
-| 7 | Payment Mode | `payment_mode` | `STRING` | Conditional | — | `Cash` or `Online`; required when payment > 0 |
+| 7 | Payment Mode | `payment_mode` | `STRING` | Conditional | `Cash` when `payment_rs != 0` and source blank | `Cash` or `Online`; blank at source defaults to `Cash` in staging |
 | 8 | Mushroom Bulk Qty (kg) | `mushroom_bulk_qty_kg` | `DECIMAL(10,3)` | No | `0` | Quantity in kg |
 | 9 | Mushroom Pannet Qty (kg) | `mushroom_pannet_qty_kg` | `DECIMAL(10,3)` | No | `0` | Quantity in kg |
 | 10 | Mushroom B Grade Qty (kg) | `mushroom_b_grade_qty_kg` | `DECIMAL(10,3)` | No | `0` | Quantity in kg |
@@ -84,7 +84,8 @@ Raw operational entries from Google Form submissions.
 |---|---|---|
 | `total_qty_kg` | `DECIMAL(10,3)` | Sum of five product qty columns |
 | `resolved_transaction_date` | `DATE` | See [business_rules.md §6.1](./business_rules.md#61-transaction-date-resolution) |
-| `source_row_id` | `STRING` | Surrogate key: hash or row number for idempotency |
+| `source_row_id` | `STRING` | Surrogate key: `{sheet_id}:{tab}:{content_fingerprint[:16]}` — see [deletion_and_retention.md](./deletion_and_retention.md) |
+| `source_row_number` | `INTEGER` | Current sheet row number (audit only; not identity) |
 | `business_event_types` | `ARRAY<STRING>` | Classified event(s) per classification matrix |
 
 **Allowed values:**
@@ -92,9 +93,9 @@ Raw operational entries from Google Form submissions.
 | Field | Valid Values |
 |---|---|
 | `transaction_type` | `Purchase`, `Sale` |
-| `payment_mode` | `Cash`, `Online`, `NULL` |
-| `payment_rs` | `>= 0` (see open questions on negatives) |
-| Product qty columns | `>= 0` (see open questions on negatives) |
+| `payment_mode` | `Cash`, `Online`, `NULL` (blank defaults to `Cash` in staging when `payment_rs != 0`) |
+| `payment_rs` | Any numeric value; negative values allowed as refunds/adjustments (DQ `warning`) |
+| Product qty columns | `>= 0` |
 
 ---
 
@@ -288,6 +289,9 @@ One row per product line item derived from Transaction Log.
 | `source_timestamp` | `TIMESTAMP` | No | Original form timestamp |
 | `remarks` | `STRING` | Yes | From source row |
 | `ingested_at` | `TIMESTAMP` | No | ETL load timestamp |
+| `is_deleted` | `BOOLEAN` | No | Soft-delete flag; default `false` |
+| `deleted_at` | `TIMESTAMP` | Yes | When row was soft-deleted |
+| `deletion_reason` | `STRING` | Yes | e.g. `source_removed` |
 
 #### `fact_payment`
 
@@ -306,6 +310,9 @@ One row per payment/collection event derived from Transaction Log.
 | `source_timestamp` | `TIMESTAMP` | No | Original form timestamp |
 | `remarks` | `STRING` | Yes | From source row |
 | `ingested_at` | `TIMESTAMP` | No | ETL load timestamp |
+| `is_deleted` | `BOOLEAN` | No | Soft-delete flag; default `false` |
+| `deleted_at` | `TIMESTAMP` | Yes | When row was soft-deleted |
+| `deletion_reason` | `STRING` | Yes | e.g. `source_removed` |
 
 ---
 
@@ -315,13 +322,29 @@ One row per payment/collection event derived from Transaction Log.
 
 1:1 mirror of source Transaction Log with type casting, trimming, and derived fields. No business classification applied.
 
+**Lifecycle columns (soft delete):** `is_deleted`, `deleted_at`, `deletion_reason`, `deleted_by_load_id`, `last_seen_load_id`, `last_seen_at`, `source_row_number` — see [deletion_and_retention.md](./deletion_and_retention.md).
+
 #### `stg_vendor_rates`
 
-1:1 mirror of source Vendor Rates with type casting and trimming.
+1:1 mirror of source Vendor Rates with type casting and trimming. Includes the same lifecycle columns.
 
 #### `stg_customer_rates`
 
-1:1 mirror of source Customer Rates with type casting and trimming.
+1:1 mirror of source Customer Rates with type casting and trimming. Includes the same lifecycle columns.
+
+#### `etl_source_snapshot`
+
+Per-load audit of source rows observed during extraction.
+
+| Column | Type | Description |
+|---|---|---|
+| `load_id` | `STRING` | Pipeline run ID |
+| `sheet_tab` | `STRING` | Sheet tab name |
+| `source_row_id` | `STRING` | Content-based row identity |
+| `source_row_number` | `INTEGER` | Row number at extract time |
+| `first_seen_at` | `TIMESTAMP` | First seen in this load record |
+| `last_seen_at` | `TIMESTAMP` | Last seen in this load record |
+| `is_present` | `BOOLEAN` | Row was in this load's extract |
 
 #### `stg_rate_lookup` (intermediate)
 
@@ -397,7 +420,8 @@ Data quality rule failures. See [data_quality_rules.md](./data_quality_rules.md)
 | D4 | Blank numeric cells in source = 0 |
 | D5 | `vendor_name` / `customer_name` matching is case-insensitive after trim |
 | D6 | Surrogate keys are generated by ETL; not present in source |
-| D7 | `source_row_id` = `{sheet_id}:{sheet_name}:{row_number}` for traceability |
+| D7 | `source_row_id` = `{sheet_id}:{sheet_name}:{content_fingerprint[:16]}` — content-based, not row number |
+| D8 | `source_row_number` is audit metadata only; row numbers may change when the sheet is edited |
 
 ---
 
@@ -409,7 +433,7 @@ Data quality rule failures. See [data_quality_rules.md](./data_quality_rules.md)
 > - Vendor Name: Required for Purchase, blank for Sale
 > - Customer Name: Required for Sale, blank for Purchase
 > - Payment (Rs): Optional
-> - Payment Mode: Optional, required when payment > 0
+> - Payment Mode: Optional; when `payment_rs != 0`, blank values default to `Cash` in staging (DQ `warning`)
 > - Mushroom Bulk Qty (kg): Optional
 > - Mushroom Pannet Qty (kg): Optional
 > - Mushroom B Grade Qty (kg): Optional

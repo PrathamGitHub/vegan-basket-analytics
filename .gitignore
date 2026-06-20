@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.python-version
+
+# Environment and secrets
+.env
+*.json
+!dbt/profiles.yml.example
+credentials/
+
+# Data and warehouse artifacts
+data/*.duckdb
+data/*.duckdb.wal
+data/raw/
+data/staging/
+.dlt/
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/profiles.yml
+
+# Rill
+rill/tmp/
+
+# IDE and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Test and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# Docker
+.docker/

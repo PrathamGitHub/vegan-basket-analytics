@@ -1,7 +1,7 @@
 # Vegan Basket — Architecture Decisions
 
-> **Status:** Draft — source of truth for ETL implementation  
-> **Last updated:** 2026-06-20  
+> **Status:** Draft — source of truth for ETL implementation
+> **Last updated:** 2026-06-20
 > **Format:** Architecture Decision Records (ADRs)
 
 ---
@@ -17,7 +17,7 @@ C4Context
 
     System_Ext(gform, "Google Form", "Data entry UI")
     System_Ext(gsheet, "Google Sheet", "Operational data store")
-    System(etl, "Vegan Basket ETL", "Extract, transform, load pipeline")
+    System(etl, "Vegan Basket Analytics", "Extract, transform, load pipeline")
     System_Ext(warehouse, "Analytics Warehouse", "DuckDB / BigQuery / PostgreSQL")
     System_Ext(bi, "BI Tool", "Metabase / Looker / Sheets dashboard")
 
@@ -128,13 +128,13 @@ flowchart TB
 
 | Field | Value |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Accepted |
 | **Context** | Vendor and customer rates change over time with `effective_from` dates |
-| **Decision** | Point-in-time rate lookup at query/transform time; do not historize rates as SCD Type 2 in warehouse |
-| **Rationale** | Rates are reference data re-read each run; lookup logic is simple and matches business rule |
-| **Consequences** | Rate history lives in staging only; re-processing old transactions uses current rate sheet |
-| **Alternatives rejected** | SCD Type 2 `dim_vendor_rate` with effective/expiry dates |
-| **Open question** | If rate sheet is corrected retroactively, should historical facts be re-valued? |
+| **Decision** | Point-in-time rate lookup at transform time from `stg_vendor_rates` / `stg_customer_rates`; do **not** build separate SCD Type 2 rate dimensions in the warehouse |
+| **Rationale** | Low volume; rate history is already captured as multiple `(effective_from, counterparty)` rows in staging refreshed each run; point-in-time lookup matches business rules; avoids duplicate historization logic |
+| **Consequences** | Rate history lives in staging tables; facts store the matched rate at transform time; retroactive sheet corrections do not re-value already-processed facts |
+| **Alternatives rejected** | SCD Type 2 `dim_vendor_rate` / `dim_customer_rate` with effective/expiry columns |
+| **Resolved** | Retroactive rate sheet changes do **not** re-process historical facts (forward-only by `transaction_date`) |
 
 ---
 
@@ -221,17 +221,31 @@ flowchart TB
 
 ---
 
-### ADR-012: Idempotency via `source_row_id`
+### ADR-012: Stable Source Row Identity
+
+| Field | Value |
+|---|---|
+| **Status** | Accepted (updated 2026-06-21) |
+| **Context** | Re-runs must not duplicate facts; Google Sheet row numbers shift on insert/delete |
+| **Decision** | `source_row_id = {sheet_id}:{tab}:{content_fingerprint[:16]}` where fingerprint = SHA-256 of normalized business columns |
+| **Rationale** | Stable across row-number changes; Forms `Timestamp` distinguishes legitimate submissions; traceable to source content |
+| **Consequences** | Content edits produce a new ID (old row soft-deleted); `source_row_number` stored for audit only |
+| **Mitigation** | Identical-content collisions in one load disambiguated with `:row{source_row_number}` suffix |
+| **See also** | [deletion_and_retention.md](./deletion_and_retention.md) |
+
+---
+
+### ADR-016: Source Deletion via Snapshot Diff + Soft Delete
 
 | Field | Value |
 |---|---|
 | **Status** | Accepted |
-| **Context** | Re-runs must not duplicate facts |
-| **Decision** | `source_row_id = {sheet_id}:{tab}:{row_number}`; upsert facts on this key |
-| **Rationale** | Deterministic; traceable to source |
-| **Consequences** | Row insertion mid-sheet changes row numbers → potential duplicate if not handled |
-| **Mitigation** | Also key on `timestamp` + content hash for dedup |
-| **Open question** | Confirm row-number stability assumption |
+| **Context** | Operators can delete rows from Google Sheets; no native CDC |
+| **Decision** | Daily full read → compare `source_row_id` set vs previous load → soft-delete missing rows in staging and facts |
+| **Rationale** | Low volume (< 10k rows); full refresh already planned; preserves audit trail; supports reactivation |
+| **Consequences** | All staging/facts carry lifecycle columns; marts filter `is_deleted = false`; `etl_source_snapshot` table per load |
+| **Alternatives rejected** | Hard delete; ignore deletions; row-number diff only |
+| **See also** | [deletion_and_retention.md](./deletion_and_retention.md) |
 
 ---
 
@@ -353,28 +367,19 @@ flowchart LR
 ## 7. Project Structure (Proposed)
 
 ```
-vegan-basket-etl/
+vegan-basket-analytics/
 ├── docs/                          # This documentation (source of truth)
-├── etl/
-│   ├── extract/
-│   │   └── sheets_extractor.py    # Google Sheets API reader
-│   └── config/
-│       └── settings.py            # Sheet IDs, paths, credentials
-├── dbt_project/
-│   ├── models/
-│   │   ├── staging/               # stg_* models
-│   │   ├── intermediate/          # int_* models
-│   │   ├── marts/                 # mart_* models
-│   │   └── dimensions/            # dim_* models
-│   ├── seeds/
-│   │   └── dim_product.csv        # Product seed data
-│   └── tests/                     # DQ tests
-├── data/
-│   └── warehouse.duckdb           # Local warehouse (gitignored)
-├── scripts/
-│   └── run_pipeline.sh            # Orchestration script
-├── .env.example                   # Credential template
+├── pipelines/                     # Python ingestion & orchestration (dlt)
+├── dbt/                           # dbt project (staging → marts)
+├── rill/                          # Rill dashboard project
+├── tests/                         # Pytest suite
+├── scripts/                       # Setup and utility scripts
+├── data/                          # Local DuckDB (gitignored)
+├── .github/workflows/             # CI
+├── docker-compose.yml
+├── .env.example
 ├── pyproject.toml
+├── Makefile
 └── README.md
 ```
 
@@ -449,7 +454,7 @@ gantt
 | # | Question | Impact | Default if Unanswered |
 |---|---|---|---|
 | OQ-01 | Is "Pannet" the correct product name (vs Punnet)? | Naming, reporting | Use "Pannet" as in source |
-| OQ-02 | Can quantities or payments be negative (refunds/adjustments)? | DQ rules, fact design | Reject negatives |
+| OQ-02 | Can quantities or payments be negative (refunds/adjustments)? | DQ rules, fact design | Quantities rejected; negative payments allowed as refunds (`warning`) |
 | OQ-03 | Can inventory go negative (oversell allowed)? | Inventory metrics | Flag warning; allow |
 | OQ-04 | Are mushroom grades fungible or strictly separate? | Inventory tracking | Strictly separate |
 | OQ-05 | When row has inventory + payment, is payment against that transaction or general settlement? | AR/AP accuracy | General settlement |
@@ -464,9 +469,9 @@ gantt
 | # | Question | Impact | Default if Unanswered |
 |---|---|---|---|
 | OQ-11 | Are vendor/customer names free text or dropdown? | DQ, dedup | Free text |
-| OQ-12 | Can both Vendor Name and Customer Name be filled on one row? | Classification | Flag warning; use transaction type |
+| OQ-12 | Can both Vendor Name and Customer Name be filled on one row? | Classification | Flag `warning`; load row; use `transaction_type` for counterparty |
 | OQ-13 | How are duplicate form submissions handled? | Dedup strategy | Flag warning; load both |
-| OQ-14 | Are rows ever deleted from the sheet? | Incremental strategy | Soft-delete detection |
+| OQ-14 | Are rows ever deleted from the sheet? | Incremental strategy | Yes — detect via snapshot diff; soft-delete in warehouse |
 | OQ-15 | Exact sheet tab names (case-sensitive)? | API extraction | As documented |
 | OQ-16 | Are there existing rows with known data quality issues? | Initial load strategy | Quarantine incrementally |
 
@@ -501,6 +506,7 @@ gantt
 | Date | ADR | Change | Author |
 |---|---|---|---|
 | 2026-06-20 | All | Initial draft | Analytics Engineering |
+| 2026-06-21 | ADR-012, ADR-016 | Content-based source_row_id; snapshot diff soft-delete for source row removal | Analytics Engineering |
 
 ---
 
@@ -511,4 +517,5 @@ gantt
 - [metric_definitions.md](./metric_definitions.md)
 - [data_quality_rules.md](./data_quality_rules.md)
 - [source_to_target_mapping.md](./source_to_target_mapping.md)
+- [deletion_and_retention.md](./deletion_and_retention.md)
 - Google Sheet: `https://docs.google.com/spreadsheets/d/1hY17FV_LLYVDLe1zKAaVVV4GkyIrZ1GXMbeeL65mLRI/edit`

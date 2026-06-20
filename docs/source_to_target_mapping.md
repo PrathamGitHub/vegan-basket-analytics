@@ -1,7 +1,7 @@
 # Vegan Basket — Source to Target Mapping
 
-> **Status:** Draft — source of truth for ETL implementation  
-> **Last updated:** 2026-06-20  
+> **Status:** Draft — source of truth for ETL implementation
+> **Last updated:** 2026-06-20
 > **Depends on:** [business_rules.md](./business_rules.md), [data_dictionary.md](./data_dictionary.md)
 
 ---
@@ -82,14 +82,15 @@ flowchart LR
 | Vendor Name | `vendor_name` | `TRIM(value)`; NULL if blank |
 | Customer Name | `customer_name` | `TRIM(value)`; NULL if blank |
 | Payment (Rs) | `payment_rs` | `CAST(value AS DECIMAL(12,2))`; NULL → 0 |
-| Payment Mode | `payment_mode` | `TRIM(value)`; NULL if blank |
+| Payment Mode | `payment_mode` | `TRIM(value)`; if blank and `payment_rs != 0`, default to `Cash` |
 | Mushroom Bulk Qty (kg) | `mushroom_bulk_qty_kg` | `CAST(value AS DECIMAL(10,3))`; NULL → 0 |
 | Mushroom Pannet Qty (kg) | `mushroom_pannet_qty_kg` | `CAST(value AS DECIMAL(10,3))`; NULL → 0 |
 | Mushroom B Grade Qty (kg) | `mushroom_b_grade_qty_kg` | `CAST(value AS DECIMAL(10,3))`; NULL → 0 |
 | Baby Corn Qty (kg) | `baby_corn_qty_kg` | `CAST(value AS DECIMAL(10,3))`; NULL → 0 |
 | Lahsun Qty (kg) | `lahsun_qty_kg` | `CAST(value AS DECIMAL(10,3))`; NULL → 0 |
 | Remarks | `remarks` | `TRIM(value)` |
-| *(generated)* | `source_row_id` | `CONCAT(sheet_id, ':transaction_log:', row_number)` |
+| *(generated)* | `source_row_id` | Content fingerprint — see [deletion_and_retention.md](./deletion_and_retention.md) |
+| *(generated)* | `source_row_number` | Current 1-based row number from Sheets API (audit) |
 | *(generated)* | `ingested_at` | `CURRENT_TIMESTAMP` |
 
 ### 2.2 Vendor Rates → `stg_vendor_rates`
@@ -104,7 +105,8 @@ flowchart LR
 | Baby Corn Rate (Rs) | `baby_corn_rate_rs` | `CAST(value AS DECIMAL(10,2))` |
 | Lahsun Rate (Rs) | `lahsun_rate_rs` | `CAST(value AS DECIMAL(10,2))` |
 | Remarks | `remarks` | `TRIM(value)` |
-| *(generated)* | `source_row_id` | `CONCAT(sheet_id, ':vendor_rates:', row_number)` |
+| *(generated)* | `source_row_id` | Content fingerprint — see [deletion_and_retention.md](./deletion_and_retention.md) |
+| *(generated)* | `source_row_number` | Current row number (audit) |
 | *(generated)* | `ingested_at` | `CURRENT_TIMESTAMP` |
 
 ### 2.3 Customer Rates → `stg_customer_rates`
@@ -119,7 +121,8 @@ flowchart LR
 | Baby Corn Rate (Rs) | `baby_corn_rate_rs` | `CAST(value AS DECIMAL(10,2))` |
 | Lahsun Rate (Rs) | `lahsun_rate_rs` | `CAST(value AS DECIMAL(10,2))` |
 | Remarks | `remarks` | `TRIM(value)` |
-| *(generated)* | `source_row_id` | `CONCAT(sheet_id, ':customer_rates:', row_number)` |
+| *(generated)* | `source_row_id` | Content fingerprint — see [deletion_and_retention.md](./deletion_and_retention.md) |
+| *(generated)* | `source_row_number` | Current row number (audit) |
 | *(generated)* | `ingested_at` | `CURRENT_TIMESTAMP` |
 
 ---
@@ -148,7 +151,7 @@ resolved_transaction_date =
 | Input | Output | Logic |
 |---|---|---|
 | `transaction_type`, `total_qty_kg`, `payment_rs` | `event_inventory` | `TRUE` if `total_qty_kg > 0` |
-| `transaction_type`, `total_qty_kg`, `payment_rs` | `event_payment` | `TRUE` if `payment_rs > 0` |
+| `transaction_type`, `total_qty_kg`, `payment_rs` | `event_payment` | `TRUE` if `payment_rs != 0` |
 | `transaction_type`, `event_inventory` | `inventory_movement_type` | `Purchase` → `inventory_purchase`; `Sale` → `customer_sale` |
 | `transaction_type`, `event_payment` | `payment_type` | `Purchase` → `vendor_payment`; `Sale` → `customer_collection` |
 
@@ -359,19 +362,19 @@ sequenceDiagram
     ETL->>STG: Full refresh staging (small volume)
     ETL->>ETL: Apply DQ rules
     ETL->>FACT: Merge by source_row_id
-    Note over FACT: Upsert: new rows insert,<br/>changed rows update,<br/>deleted rows soft-delete
+    Note over FACT: Upsert by content-based source_row_id;<br/>snapshot diff soft-deletes missing rows
 ```
 
 | Layer | Strategy | Watermark |
 |---|---|---|
 | Staging | Full refresh | N/A (low volume assumed) |
 | Dimensions | Incremental merge | New counterparty names |
-| Facts | Upsert on `source_row_id` (+ product for inventory) | `timestamp` or `ingested_at` |
-| Marts | Full rebuild from facts | N/A |
+| Facts | Upsert on `source_row_id`; soft-delete via snapshot diff | `load_id` |
+| Marts | Full rebuild from active facts (`is_deleted = false`) | N/A |
 
 > **Assumption:** Transaction volume is low (< 10,000 rows); full staging refresh is acceptable.
 
-> **Open question:** Does Google Sheet support row deletion? How to handle deleted source rows?
+> **Resolved:** Source row deletions detected by snapshot diff; warehouse uses soft delete. See [deletion_and_retention.md](./deletion_and_retention.md).
 
 ---
 
@@ -440,9 +443,9 @@ flowchart BT
 | S2 | Sheet tab names are exactly: `Transaction Log`, `Vendor Rates`, `Customer Rates` |
 | S3 | Row 1 is always the header row |
 | S4 | Low data volume permits full staging refresh |
-| S5 | `source_row_id` based on row number is stable unless rows are inserted mid-sheet |
+| S5 | `source_row_id` is content-based; stable when row numbers shift |
 | S6 | Rate sheets are maintained manually and refreshed each ETL run |
-| S7 | No CDC from Google Sheets; polling-based ingestion |
+| S7 | No CDC from Google Sheets; daily full read + snapshot diff for deletions |
 
 ---
 
@@ -451,12 +454,12 @@ flowchart BT
 1. Exact sheet tab names (case-sensitive)?
 > **Answer:** The sheet tab names are exactly: `Transaction Log`, `Vendor Rates`, `Customer Rates`.
 2. Row deletion handling in source?
-> **Answer:** The row deletion handling in source is not yet determined.
+> **Answer:** Operators may delete rows. Each load performs a full sheet read and diffs `source_row_id` values against the previous load snapshot. Missing rows are soft-deleted in staging and facts. See [deletion_and_retention.md](./deletion_and_retention.md).
 3. Ingestion frequency (real-time, hourly, daily)?
 > **Answer:** The ingestion frequency is daily.
 4. Should rate sheets be SCD Type 2 historized in warehouse?
-> **Answer:** The rate sheets should be SCD Type 2 historized in warehouse.
+> **Answer:** No. Rate history is retained in staging; point-in-time lookup at transform per ADR-005.
 5. Hash vs UUID for surrogate keys?
 > **Answer:** The hash is the best method for surrogate keys.
 6. Soft-delete strategy for removed source rows?
-> **Answer:** The soft-delete strategy for removed source rows is not yet determined.
+> **Answer:** Soft delete with `is_deleted`, `deleted_at`, `deletion_reason = 'source_removed'`. Rows are retained for audit; marts exclude deleted rows. Reactivation when a row reappears in source. See [deletion_and_retention.md](./deletion_and_retention.md).

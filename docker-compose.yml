@@ -1,0 +1,24 @@
+name: vegan-basket-analytics
+
+services:
+  analytics:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vegan-basket-analytics
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - ./data:/app/data
+      - ./credentials:/app/credentials:ro
+    ports:
+      - "${RILL_PORT:-9009}:9009"
+    working_dir: /app
+    command: sleep infinity
+    healthcheck:
+      test: ["CMD", "python", "-c", "import pipelines; print('ok')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

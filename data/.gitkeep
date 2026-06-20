@@ -1,0 +1,2 @@
+# Local data directory — warehouse files are gitignored.
+# DuckDB database is created at runtime by dlt/dbt.

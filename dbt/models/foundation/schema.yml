@@ -1,0 +1,6 @@
+version: 1
+models:
+  - name: _foundation
+    description: >
+      Placeholder model confirming the dbt project is wired correctly.
+      No business logic is implemented at this stage.
