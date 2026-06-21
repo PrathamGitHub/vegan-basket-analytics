@@ -1,0 +1,65 @@
+version: 1
+type: metrics_view
+display_name: Product Performance
+description: Daily product sales, purchases, profitability, and inventory snapshot.
+model: mart_product_performance
+timeseries: report_date
+first_month_of_year: 4
+smallest_time_grain: day
+
+dimensions:
+  - name: product_code
+    display_name: Product Code
+    column: product_code
+  - name: product_name
+    display_name: Product Name
+    column: product_name
+  - name: fiscal_year
+    display_name: Fiscal Year
+    column: fiscal_year
+  - name: fiscal_month
+    display_name: Fiscal Month
+    column: fiscal_month
+  - name: day_of_week
+    display_name: Day of Week
+    column: day_of_week
+
+measures:
+  - name: purchase_qty
+    display_name: Purchase Qty (kg)
+    expression: SUM(purchase_qty)
+    format_preset: humanize
+  - name: purchase_amount
+    display_name: Purchase Amount (Rs)
+    expression: SUM(purchase_amount)
+    format_preset: currency_inr
+  - name: sale_qty
+    display_name: Sale Qty (kg)
+    expression: SUM(sale_qty)
+    format_preset: humanize
+  - name: sale_amount
+    display_name: Sale Amount (Rs)
+    expression: SUM(sale_amount)
+    format_preset: currency_inr
+  - name: unvalued_sale_amount
+    display_name: Unvalued Sale Amount (Rs)
+    expression: SUM(unvalued_sale_amount)
+    format_preset: currency_inr
+  - name: gross_profit
+    display_name: Gross Profit (Rs)
+    expression: SUM(gross_profit)
+    format_preset: currency_inr
+  - name: gross_margin_pct
+    display_name: Gross Margin (%)
+    expression: CASE WHEN SUM(sale_amount) = 0 THEN NULL ELSE SUM(gross_profit) / SUM(sale_amount) * 100 END
+    format_preset: percentage
+  - name: inventory_on_hand_qty
+    display_name: Inventory On Hand (kg)
+    description: Product inventory quantity at the end of the selected period.
+    expression: arg_max(inventory_on_hand_qty, report_date)
+    format_preset: humanize
+  - name: inventory_on_hand_value
+    display_name: Inventory On Hand Value (Rs)
+    description: Product inventory value at the end of the selected period.
+    expression: arg_max(inventory_on_hand_value, report_date)
+    format_preset: currency_inr

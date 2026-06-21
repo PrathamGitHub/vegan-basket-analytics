@@ -23,12 +23,19 @@ models:
     intermediate:
       +schema: intermediate
       +materialized: view
+    warehouse:
+      +schema: warehouse
+      +materialized: table
     marts:
       +schema: marts
       +materialized: table
     quality:
       +schema: quality
       +materialized: view
+
+seeds:
+  vegan_basket_analytics:
+    +schema: warehouse
 
 vars:
   timezone: Asia/Kolkata

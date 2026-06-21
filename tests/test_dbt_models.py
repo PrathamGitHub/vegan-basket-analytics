@@ -156,7 +156,7 @@ def test_dbt_run_and_business_events(warehouse_settings, sheets_client) -> None:
         load_id="dbt-test-load",
     )
 
-    for dbt_command in (("run",), ("test",), ("docs", "generate")):
+    for dbt_command in (("seed",), ("run",), ("test",), ("docs", "generate")):
         result = _run_dbt(warehouse_settings, *dbt_command)
         assert result.returncode == 0, result.stdout + result.stderr
 
@@ -280,7 +280,7 @@ def test_validation_details_flags_violations(warehouse_settings) -> None:
         load_id="dq-violation-load",
     )
 
-    for dbt_command in (("run",), ("test",)):
+    for dbt_command in (("seed",), ("run",), ("test",)):
         result = _run_dbt(warehouse_settings, *dbt_command)
         assert result.returncode == 0, result.stdout + result.stderr
 

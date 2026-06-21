@@ -1,6 +1,6 @@
 # Rill project configuration for Vegan Basket Analytics dashboards.
-# Metrics and dashboards will be defined after mart tables exist.
-# See docs/metric_definitions.md for the metric catalog.
+# Semantic models in models/ and metrics/ map to dbt marts in analytics_marts schema.
+# See docs/metric_definitions.md for business metric definitions.
 
 compiler: rillv1
 

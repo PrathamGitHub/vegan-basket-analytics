@@ -1,0 +1,90 @@
+version: 1
+type: metrics_view
+display_name: Daily Business Metrics
+description: Company-level daily business metrics with cumulative AR/AP balances.
+model: mart_daily_business_metrics
+timeseries: report_date
+first_month_of_year: 4
+smallest_time_grain: day
+
+dimensions:
+  - name: calendar_year
+    display_name: Calendar Year
+    column: calendar_year
+  - name: calendar_month
+    display_name: Calendar Month
+    column: calendar_month
+  - name: fiscal_year
+    display_name: Fiscal Year
+    column: fiscal_year
+  - name: fiscal_month
+    display_name: Fiscal Month
+    column: fiscal_month
+  - name: day_of_week
+    display_name: Day of Week
+    column: day_of_week
+  - name: is_weekend
+    display_name: Is Weekend
+    column: is_weekend
+
+measures:
+  - name: purchase_qty
+    display_name: Purchase Qty (kg)
+    description: Total purchase quantity for the period.
+    expression: SUM(purchase_qty)
+    format_preset: humanize
+  - name: purchase_amount
+    display_name: Purchase Amount (Rs)
+    description: Matched-rate purchase value for the period.
+    expression: SUM(purchase_amount)
+    format_preset: currency_inr
+  - name: unvalued_purchase_amount
+    display_name: Unvalued Purchase Amount (Rs)
+    description: Purchase lines with missing or unmatched rates.
+    expression: SUM(unvalued_purchase_amount)
+    format_preset: currency_inr
+  - name: sale_qty
+    display_name: Sale Qty (kg)
+    description: Total sale quantity for the period.
+    expression: SUM(sale_qty)
+    format_preset: humanize
+  - name: sale_amount
+    display_name: Sale Amount (Rs)
+    description: Matched-rate sale value for the period.
+    expression: SUM(sale_amount)
+    format_preset: currency_inr
+  - name: unvalued_sale_amount
+    display_name: Unvalued Sale Amount (Rs)
+    description: Sale lines with missing or unmatched rates.
+    expression: SUM(unvalued_sale_amount)
+    format_preset: currency_inr
+  - name: payment_received
+    display_name: Payment Received (Rs)
+    description: Customer collections net of refunds for the period.
+    expression: SUM(payment_received)
+    format_preset: currency_inr
+  - name: payment_paid
+    display_name: Payment Paid (Rs)
+    description: Vendor payments net of refunds for the period.
+    expression: SUM(payment_paid)
+    format_preset: currency_inr
+  - name: gross_profit
+    display_name: Gross Profit (Rs)
+    description: Sale amount minus purchase amount for the period.
+    expression: SUM(gross_profit)
+    format_preset: currency_inr
+  - name: gross_margin_pct
+    display_name: Gross Margin (%)
+    description: Weighted gross margin for the selected period.
+    expression: CASE WHEN SUM(sale_amount) = 0 THEN NULL ELSE SUM(gross_profit) / SUM(sale_amount) * 100 END
+    format_preset: percentage
+  - name: receivable_outstanding
+    display_name: Receivable Outstanding (Rs)
+    description: Customer AR balance at the end of the selected period.
+    expression: arg_max(receivable_outstanding, report_date)
+    format_preset: currency_inr
+  - name: payable_outstanding
+    display_name: Payable Outstanding (Rs)
+    description: Vendor AP balance at the end of the selected period.
+    expression: arg_max(payable_outstanding, report_date)
+    format_preset: currency_inr

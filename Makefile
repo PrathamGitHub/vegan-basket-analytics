@@ -51,10 +51,12 @@ pipeline: ## Run ingestion pipeline
 	$(PY) -m pipelines.cli
 
 dbt-run: ## Run dbt models against DuckDB
+	$(DBT) seed --project-dir dbt --profiles-dir dbt
 	$(DBT) run --project-dir dbt --profiles-dir dbt
 
 dashboard: ## Print Rill dashboard startup instructions
-	@echo "Rill dashboard setup is deferred until mart models exist."
+	@echo "Rill semantic models are in ./rill/models and ./rill/metrics"
+	@echo "Build marts first: make dbt-run"
 	@echo "Project directory: ./rill"
 	@echo "Install Rill CLI: https://docs.rilldata.com/install"
 	@echo "Then run: cd rill && rill start"

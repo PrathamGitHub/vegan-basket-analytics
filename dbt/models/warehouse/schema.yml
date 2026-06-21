@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: dim_product
+    description: Static product catalog seeded from product_catalog.
+    columns:
+      - name: product_key
+        tests: [not_null, unique]
+      - name: product_code
+        tests: [not_null, unique]
+
+  - name: dim_payment_mode
+    description: Payment mode reference values.
+    columns:
+      - name: payment_mode_key
+        tests: [not_null, unique]
+
+  - name: dim_vendor
+    description: Derived vendor dimension from transactions and rate sheets.
+    columns:
+      - name: vendor_key
+        tests: [not_null, unique]
+
+  - name: dim_customer
+    description: Derived customer dimension from transactions and rate sheets.
+    columns:
+      - name: customer_key
+        tests: [not_null, unique]
+
+  - name: dim_date
+    description: Calendar date spine with fiscal and calendar attributes.
+    columns:
+      - name: date_key
+        tests: [not_null, unique]
+
+  - name: fact_inventory_movement
+    description: One inventory line per product per transaction with rate-derived value.
+    columns:
+      - name: movement_id
+        tests: [not_null, unique]
+      - name: movement_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [inventory_purchase, customer_sale]
+
+  - name: fact_payment
+    description: Payment and collection events derived from transaction log rows.
+    columns:
+      - name: payment_id
+        tests: [not_null, unique]
+      - name: payment_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - vendor_payment
+                  - vendor_payment_refund
+                  - customer_collection
+                  - customer_collection_refund

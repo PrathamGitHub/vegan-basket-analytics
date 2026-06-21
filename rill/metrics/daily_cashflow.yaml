@@ -1,0 +1,65 @@
+version: 1
+type: metrics_view
+display_name: Daily Cashflow
+description: Company-level daily cash movement with payment mode breakouts.
+model: mart_daily_cashflow
+timeseries: report_date
+first_month_of_year: 4
+smallest_time_grain: day
+
+dimensions:
+  - name: calendar_year
+    display_name: Calendar Year
+    column: calendar_year
+  - name: calendar_month
+    display_name: Calendar Month
+    column: calendar_month
+  - name: fiscal_year
+    display_name: Fiscal Year
+    column: fiscal_year
+  - name: fiscal_month
+    display_name: Fiscal Month
+    column: fiscal_month
+  - name: day_of_week
+    display_name: Day of Week
+    column: day_of_week
+  - name: is_weekend
+    display_name: Is Weekend
+    column: is_weekend
+
+measures:
+  - name: payment_received
+    display_name: Payment Received (Rs)
+    description: Total customer collections net of refunds.
+    expression: SUM(payment_received)
+    format_preset: currency_inr
+  - name: payment_paid
+    display_name: Payment Paid (Rs)
+    description: Total vendor payments net of refunds.
+    expression: SUM(payment_paid)
+    format_preset: currency_inr
+  - name: net_cashflow
+    display_name: Net Cashflow (Rs)
+    description: Payment received minus payment paid for the period.
+    expression: SUM(net_cashflow)
+    format_preset: currency_inr
+  - name: cash_received
+    display_name: Cash Received (Rs)
+    description: Customer collections received in cash.
+    expression: SUM(cash_received)
+    format_preset: currency_inr
+  - name: online_received
+    display_name: Online Received (Rs)
+    description: Customer collections received online.
+    expression: SUM(online_received)
+    format_preset: currency_inr
+  - name: cash_paid
+    display_name: Cash Paid (Rs)
+    description: Vendor payments made in cash.
+    expression: SUM(cash_paid)
+    format_preset: currency_inr
+  - name: online_paid
+    display_name: Online Paid (Rs)
+    description: Vendor payments made online.
+    expression: SUM(online_paid)
+    format_preset: currency_inr

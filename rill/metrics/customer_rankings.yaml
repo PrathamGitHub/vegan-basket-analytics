@@ -1,0 +1,60 @@
+version: 1
+type: metrics_view
+display_name: Customer Rankings
+description: Daily customer sales, collections, balances, and pre-computed ranks.
+model: mart_customer_rankings
+timeseries: report_date
+first_month_of_year: 4
+smallest_time_grain: day
+
+dimensions:
+  - name: customer_name
+    display_name: Customer
+    column: customer_name
+  - name: fiscal_year
+    display_name: Fiscal Year
+    column: fiscal_year
+  - name: fiscal_month
+    display_name: Fiscal Month
+    column: fiscal_month
+
+measures:
+  - name: sale_qty
+    display_name: Sale Qty (kg)
+    expression: SUM(sale_qty)
+    format_preset: humanize
+  - name: sale_amount
+    display_name: Sale Amount (Rs)
+    expression: SUM(sale_amount)
+    format_preset: currency_inr
+  - name: payment_received
+    display_name: Payment Received (Rs)
+    expression: SUM(payment_received)
+    format_preset: currency_inr
+  - name: lifetime_sale_amount
+    display_name: Lifetime Sale Amount (Rs)
+    description: Cumulative matched sale value at the end of the selected period.
+    expression: arg_max(lifetime_sale_amount, report_date)
+    format_preset: currency_inr
+  - name: lifetime_payment_received
+    display_name: Lifetime Payment Received (Rs)
+    description: Cumulative collections at the end of the selected period.
+    expression: arg_max(lifetime_payment_received, report_date)
+    format_preset: currency_inr
+  - name: receivable_outstanding
+    display_name: Receivable Outstanding (Rs)
+    description: Customer AR balance at the end of the selected period.
+    expression: arg_max(receivable_outstanding, report_date)
+    format_preset: currency_inr
+  - name: sale_amount_rank
+    display_name: Daily Sale Amount Rank
+    description: Dense rank by daily sale amount within the latest day in range.
+    expression: arg_max(sale_amount_rank, report_date)
+  - name: receivable_outstanding_rank
+    display_name: Receivable Outstanding Rank
+    description: Dense rank by AR balance within the latest day in range.
+    expression: arg_max(receivable_outstanding_rank, report_date)
+  - name: lifetime_sale_amount_rank
+    display_name: Lifetime Sale Amount Rank
+    description: Dense rank by cumulative sales within the latest day in range.
+    expression: arg_max(lifetime_sale_amount_rank, report_date)

@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: mart_daily_business_metrics
+    description: >
+      Company-level daily business metrics on a complete date spine.
+      Amount metrics use matched rates only; unvalued columns track unmatched inventory lines.
+      receivable_outstanding and payable_outstanding are cumulative end-of-day balances.
+    columns:
+      - name: report_date
+        tests: [not_null, unique]
+      - name: purchase_qty
+        description: Total purchase quantity (kg) for the day.
+      - name: purchase_amount
+        description: Matched-rate purchase value (Rs) for the day.
+      - name: sale_qty
+        description: Total sale quantity (kg) for the day.
+      - name: sale_amount
+        description: Matched-rate sale value (Rs) for the day.
+      - name: payment_received
+        description: Customer collections net of refunds for the day.
+      - name: payment_paid
+        description: Vendor payments net of refunds for the day.
+      - name: receivable_outstanding
+        description: Cumulative customer AR balance as of end of report_date.
+      - name: payable_outstanding
+        description: Cumulative vendor AP balance as of end of report_date.
+
+  - name: mart_daily_cashflow
+    description: >
+      Company-level daily cash movement with Cash and Online breakouts.
+      net_cashflow equals payment_received minus payment_paid for the day.
+    columns:
+      - name: report_date
+        tests: [not_null, unique]
+
+  - name: mart_product_performance
+    description: >
+      Daily product performance with simple gross profit, running inventory on hand,
+      and inventory valued at the latest vendor purchase rate. Grain is report_date x product_code.
+
+  - name: mart_customer_rankings
+    description: >
+      Daily customer activity, cumulative balances, and dense ranks for dashboard usage.
+      Grain is report_date x customer_key.
+
+  - name: mart_vendor_rankings
+    description: >
+      Daily vendor activity, cumulative balances, and dense ranks for dashboard usage.
+      Grain is report_date x vendor_key.

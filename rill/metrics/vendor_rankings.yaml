@@ -1,0 +1,60 @@
+version: 1
+type: metrics_view
+display_name: Vendor Rankings
+description: Daily vendor purchases, payments, balances, and pre-computed ranks.
+model: mart_vendor_rankings
+timeseries: report_date
+first_month_of_year: 4
+smallest_time_grain: day
+
+dimensions:
+  - name: vendor_name
+    display_name: Vendor
+    column: vendor_name
+  - name: fiscal_year
+    display_name: Fiscal Year
+    column: fiscal_year
+  - name: fiscal_month
+    display_name: Fiscal Month
+    column: fiscal_month
+
+measures:
+  - name: purchase_qty
+    display_name: Purchase Qty (kg)
+    expression: SUM(purchase_qty)
+    format_preset: humanize
+  - name: purchase_amount
+    display_name: Purchase Amount (Rs)
+    expression: SUM(purchase_amount)
+    format_preset: currency_inr
+  - name: payment_paid
+    display_name: Payment Paid (Rs)
+    expression: SUM(payment_paid)
+    format_preset: currency_inr
+  - name: lifetime_purchase_amount
+    display_name: Lifetime Purchase Amount (Rs)
+    description: Cumulative matched purchase value at the end of the selected period.
+    expression: arg_max(lifetime_purchase_amount, report_date)
+    format_preset: currency_inr
+  - name: lifetime_payment_paid
+    display_name: Lifetime Payment Paid (Rs)
+    description: Cumulative vendor payments at the end of the selected period.
+    expression: arg_max(lifetime_payment_paid, report_date)
+    format_preset: currency_inr
+  - name: payable_outstanding
+    display_name: Payable Outstanding (Rs)
+    description: Vendor AP balance at the end of the selected period.
+    expression: arg_max(payable_outstanding, report_date)
+    format_preset: currency_inr
+  - name: purchase_amount_rank
+    display_name: Daily Purchase Amount Rank
+    description: Dense rank by daily purchase amount within the latest day in range.
+    expression: arg_max(purchase_amount_rank, report_date)
+  - name: payable_outstanding_rank
+    display_name: Payable Outstanding Rank
+    description: Dense rank by AP balance within the latest day in range.
+    expression: arg_max(payable_outstanding_rank, report_date)
+  - name: lifetime_purchase_amount_rank
+    display_name: Lifetime Purchase Amount Rank
+    description: Dense rank by cumulative purchases within the latest day in range.
+    expression: arg_max(lifetime_purchase_amount_rank, report_date)
