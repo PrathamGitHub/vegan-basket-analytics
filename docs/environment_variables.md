@@ -27,7 +27,7 @@ cp .env.example .env
 | `DBT_PROFILES_DIR` | No | `./dbt` | dbt profiles directory |
 | `RILL_PROJECT_DIR` | No | `./rill` | Rill project directory |
 
-## Google Sheets (Ingestion — Future Phase)
+## Google Sheets (Ingestion)
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
@@ -36,7 +36,9 @@ cp .env.example .env
 
 \* Required when running live ingestion; not needed for lint/test/dry-run.
 
-The sheet must be shared with the service account email (read-only). Sheet tab names per documentation:
+See [google_sheets_setup.md](./google_sheets_setup.md) for creating the service account, placing the JSON key, sharing the sheet, and verifying API access.
+
+Sheet tab names (case-sensitive):
 
 - `Transaction Log`
 - `Vendor Rates`

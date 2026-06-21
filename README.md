@@ -17,6 +17,7 @@ Business rules and data contracts live in `docs/`:
 | [source_to_target_mapping.md](docs/source_to_target_mapping.md) | Pipeline lineage |
 | [architecture_decisions.md](docs/architecture_decisions.md) | ADRs and stack choices |
 | [local_development.md](docs/local_development.md) | Local dev workflow |
+| [google_sheets_setup.md](docs/google_sheets_setup.md) | Service account and sheet sharing |
 | [environment_variables.md](docs/environment_variables.md) | Configuration reference |
 | [deletion_and_retention.md](docs/deletion_and_retention.md) | Row deletion detection and soft-delete strategy |
 
@@ -80,12 +81,7 @@ make setup
 source .venv/bin/activate
 ```
 
-Copy credentials when ready for ingestion (not required for foundation tests):
-
-```bash
-mkdir -p credentials
-# Place service-account.json and update .env
-```
+Configure Google Sheets credentials when ready for ingestion (not required for foundation tests). See [docs/google_sheets_setup.md](docs/google_sheets_setup.md).
 
 ### Verify
 

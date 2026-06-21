@@ -51,7 +51,7 @@ Minimum for local development:
 cp .env.example .env
 ```
 
-Google Sheets credentials are **not** required for linting, testing, or the pipeline dry-run.
+Google Sheets credentials are **not** required for linting, testing, or the pipeline dry-run. When you are ready for live ingestion, follow [google_sheets_setup.md](./google_sheets_setup.md).
 
 ## Daily Workflow
 
