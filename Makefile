@@ -41,11 +41,14 @@ lint: ## Run Ruff linter and formatter checks
 	$(RUFF) check pipelines tests scripts
 	$(RUFF) format --check pipelines tests scripts
 
-test: ## Run pytest suite
+test: ## Run pytest suite (unit tests only)
 	$(PYTEST)
 
-pipeline: ## Run ingestion pipeline (dry-run until implemented)
-	$(PY) -m pipelines.cli --dry-run
+test-integration: ## Run integration tests (requires Google credentials)
+	$(PYTEST) -m integration
+
+pipeline: ## Run ingestion pipeline
+	$(PY) -m pipelines.cli
 
 dbt-run: ## Run dbt models against DuckDB
 	$(DBT) run --project-dir dbt --profiles-dir dbt

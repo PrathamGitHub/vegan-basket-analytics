@@ -1,4 +1,4 @@
-"""CLI entry points for pipeline orchestration (foundation stubs only)."""
+"""CLI entry points for pipeline orchestration."""
 
 from __future__ import annotations
 
@@ -6,13 +6,14 @@ import argparse
 import sys
 
 from pipelines.config import get_settings
+from pipelines.ingest import run_ingestion
 from pipelines.logging_config import configure_logging, get_logger
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vb-pipeline",
-        description="Vegan Basket Analytics pipeline CLI (foundation stub).",
+        description="Vegan Basket Analytics ingestion pipeline.",
     )
     parser.add_argument(
         "--dry-run",
@@ -36,13 +37,21 @@ def main(argv: list[str] | None = None) -> int:
             "pipeline_dry_run",
             duckdb_path=str(settings.duckdb_path),
             dlt_pipeline=settings.dlt_pipeline_name,
-            message="Configuration validated; ingestion not implemented yet.",
+            dlt_dataset=settings.dlt_dataset_name,
+            message="Configuration validated.",
         )
         return 0
 
-    logger.warning(
-        "pipeline_not_implemented",
-        message="Ingestion pipeline will be implemented in a later phase.",
+    try:
+        summary = run_ingestion(settings=settings)
+    except Exception:
+        logger.exception("pipeline_failed")
+        return 1
+
+    logger.info(
+        "pipeline_complete",
+        load_id=summary.load_id,
+        total_duration_ms=summary.total_duration_ms,
     )
     return 0
 

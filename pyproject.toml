@@ -59,7 +59,7 @@ known-first-party = ["pipelines"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers -m 'not integration'"
 markers = [
     "integration: marks tests that require external services or Docker",
 ]

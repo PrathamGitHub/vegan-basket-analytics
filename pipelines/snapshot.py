@@ -91,13 +91,17 @@ def record_snapshot(
     load_id: str,
     rows: Sequence[SnapshotRow],
     observed_at: datetime | None = None,
+    sheet_tab: str | None = None,
 ) -> None:
     """Persist the current source snapshot for a load."""
     ensure_snapshot_table(conn)
     seen_at = observed_at or datetime.now(tz=UTC)
+    resolved_tab = rows[0].sheet_tab if rows else sheet_tab
+    if resolved_tab is None:
+        return
 
-    for row in rows:
-        conn.execute(
+    if rows:
+        conn.executemany(
             f"""
             INSERT INTO {SNAPSHOT_TABLE} AS target (
                 load_id,
@@ -114,23 +118,31 @@ def record_snapshot(
                 last_seen_at = excluded.last_seen_at,
                 is_present = TRUE
             """,
-            [load_id, row.sheet_tab, row.source_row_id, row.source_row_number, seen_at, seen_at],
+            [
+                [
+                    load_id,
+                    row.sheet_tab,
+                    row.source_row_id,
+                    row.source_row_number,
+                    seen_at,
+                    seen_at,
+                ]
+                for row in rows
+            ],
         )
 
-    if rows:
-        sheet_tab = rows[0].sheet_tab
-        current_ids = [row.source_row_id for row in rows]
-        conn.execute(
-            f"""
-            UPDATE {SNAPSHOT_TABLE}
-            SET is_present = FALSE,
-                last_seen_at = ?
-            WHERE load_id = ?
-              AND sheet_tab = ?
-              AND source_row_id NOT IN (SELECT UNNEST(?))
-            """,
-            [seen_at, load_id, sheet_tab, current_ids],
-        )
+    current_ids = [row.source_row_id for row in rows]
+    conn.execute(
+        f"""
+        UPDATE {SNAPSHOT_TABLE}
+        SET is_present = FALSE,
+            last_seen_at = ?
+        WHERE load_id = ?
+          AND sheet_tab = ?
+          AND source_row_id NOT IN (SELECT UNNEST(?))
+        """,
+        [seen_at, load_id, resolved_tab, current_ids],
+    )
 
 
 def apply_staging_soft_deletes(
