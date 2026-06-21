@@ -12,6 +12,7 @@ from typing import Any
 import dlt
 import duckdb
 
+from pipelines.columns import RAW_TABLE_DDL
 from pipelines.config import Settings, get_settings
 from pipelines.constants import (
     RAW_TABLE_CUSTOMER_RATES,
@@ -88,6 +89,39 @@ def _count_extracted_rows(extractor, **kwargs: Any) -> tuple[list[dict[str, Any]
 def _table_row_count(conn: duckdb.DuckDBPyConnection, *, schema: str, table: str) -> int:
     result = conn.execute(f"SELECT COUNT(*) FROM {schema}.{table}").fetchone()
     return int(result[0]) if result else 0
+
+
+def _ensure_raw_table_schema(
+    conn: duckdb.DuckDBPyConnection,
+    *,
+    schema: str,
+    table: str,
+) -> None:
+    """Ensure dlt-created raw tables expose the full documented column set."""
+    columns = RAW_TABLE_DDL.get(table)
+    if columns is None:
+        return
+    conn.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+    existing = {
+        row[0]
+        for row in conn.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = ?
+              AND table_name = ?
+            """,
+            [schema, table],
+        ).fetchall()
+    }
+    if not existing:
+        return
+    for column_name, column_type in columns.items():
+        if column_name not in existing:
+            conn.execute(
+                f"ALTER TABLE {schema}.{table} "
+                f"ADD COLUMN IF NOT EXISTS {column_name} {column_type}"
+            )
 
 
 def _record_tab_snapshot(
@@ -184,6 +218,8 @@ def run_ingestion(
     conn = duckdb.connect(str(resolved_settings.duckdb_path))
     try:
         schema = resolved_settings.dlt_dataset_name
+        for table_name, _sheet_tab, _extractor in extract_specs:
+            _ensure_raw_table_schema(conn, schema=schema, table=table_name)
         for table_name, sheet_tab, _extractor in extract_specs:
             rows = extracted[table_name]
             per_table_started = time.perf_counter()

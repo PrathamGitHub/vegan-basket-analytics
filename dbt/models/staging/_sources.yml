@@ -1,0 +1,20 @@
+version: 2
+
+sources:
+  - name: raw
+    description: dlt-loaded Google Sheet extracts
+    schema: raw
+    tables:
+      - name: transactions
+        description: Transaction Log worksheet rows
+      - name: vendor_rates
+        description: Vendor Rates worksheet rows
+      - name: customer_rates
+        description: Customer Rates worksheet rows
+
+  - name: etl
+    description: Pipeline audit tables written outside dbt
+    schema: main
+    tables:
+      - name: etl_source_snapshot
+        description: Per-load source row presence for soft-delete derivation

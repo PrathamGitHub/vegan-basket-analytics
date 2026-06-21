@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: int_vendor_rate_history
+    description: Vendor rates unpivoted to one row per product rate.
+    columns:
+      - name: rate_history_id
+        tests:
+          - not_null
+          - unique
+      - name: product_code
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - mushroom_bulk
+                  - mushroom_pannet
+                  - mushroom_b_grade
+                  - baby_corn
+                  - lahsun
+
+  - name: int_customer_rate_history
+    description: Customer rates unpivoted to one row per product rate.
+    columns:
+      - name: rate_history_id
+        tests:
+          - not_null
+          - unique
+
+  - name: int_transaction_items
+    description: Inventory business events with point-in-time rate lookup.
+    columns:
+      - name: transaction_item_id
+        tests:
+          - not_null
+          - unique
+      - name: source_row_id
+        tests:
+          - not_null
+      - name: business_event_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - inventory_purchase
+                  - customer_sale
+      - name: rate_lookup_status
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - matched
+                  - missing_rate
+                  - missing_counterparty
+
+  - name: int_business_events
+    description: Payment and collection business events derived from transactions.
+    columns:
+      - name: business_event_id
+        tests:
+          - not_null
+          - unique
+      - name: source_row_id
+        tests:
+          - not_null
+      - name: business_event_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - vendor_payment
+                  - vendor_payment_refund
+                  - customer_collection
+                  - customer_collection_refund

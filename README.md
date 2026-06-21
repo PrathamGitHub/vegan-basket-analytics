@@ -2,7 +2,7 @@
 
 Technical foundation for the Vegan Basket analytics platform: Google Sheets ingestion (dlt), SQL transformations (dbt), DuckDB warehouse, and Rill dashboards.
 
-> **Status:** Foundation phase — tooling and project structure only. Business-rule documentation conflicts are resolved; ETL implementation is next.
+> **Status:** Phase 2 — staging + intermediate dbt models implemented; facts/marts deferred
 
 ## Documentation
 

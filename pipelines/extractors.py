@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 
 import dlt
 
 from pipelines.columns import (
     CUSTOMER_RATES_COLUMNS,
+    CUSTOMER_RATES_DLT_COLUMNS,
     TRANSACTION_LOG_COLUMNS,
+    TRANSACTIONS_DLT_COLUMNS,
     VENDOR_RATES_COLUMNS,
+    VENDOR_RATES_DLT_COLUMNS,
 )
 from pipelines.config import Settings, get_settings
 from pipelines.constants import (
@@ -116,14 +120,14 @@ def _parse_transaction_row(raw: dict[str, str], *, timezone: str) -> dict[str, A
         "transaction_date_raw": parse_date(raw["transaction_date_raw"]),
         "transaction_type": normalize_string(raw["transaction_type"]),
         "vendor_name": normalize_string(raw["vendor_name"]),
-        "customer_name": normalize_string(raw["customer_name"]),
-        "payment_rs": parse_decimal(raw["payment_rs"]),
+        "customer_name": normalize_string(raw["customer_name"]) or "",
+        "payment_rs": parse_decimal(raw["payment_rs"]) or Decimal("0"),
         "payment_mode": normalize_string(raw["payment_mode"]),
-        "mushroom_bulk_qty_kg": parse_decimal(raw["mushroom_bulk_qty_kg"]),
-        "mushroom_pannet_qty_kg": parse_decimal(raw["mushroom_pannet_qty_kg"]),
-        "mushroom_b_grade_qty_kg": parse_decimal(raw["mushroom_b_grade_qty_kg"]),
-        "baby_corn_qty_kg": parse_decimal(raw["baby_corn_qty_kg"]),
-        "lahsun_qty_kg": parse_decimal(raw["lahsun_qty_kg"]),
+        "mushroom_bulk_qty_kg": parse_decimal(raw["mushroom_bulk_qty_kg"]) or Decimal("0"),
+        "mushroom_pannet_qty_kg": parse_decimal(raw["mushroom_pannet_qty_kg"]) or Decimal("0"),
+        "mushroom_b_grade_qty_kg": parse_decimal(raw["mushroom_b_grade_qty_kg"]) or Decimal("0"),
+        "baby_corn_qty_kg": parse_decimal(raw["baby_corn_qty_kg"]) or Decimal("0"),
+        "lahsun_qty_kg": parse_decimal(raw["lahsun_qty_kg"]) or Decimal("0"),
         "remarks": normalize_string(raw["remarks"]),
     }
 
@@ -159,7 +163,7 @@ def _parse_rate_row(raw: dict[str, str], *, counterparty_field: str) -> dict[str
         "mushroom_b_grade_rate_rs": parse_decimal(raw["mushroom_b_grade_rate_rs"]),
         "baby_corn_rate_rs": parse_decimal(raw["baby_corn_rate_rs"]),
         "lahsun_rate_rs": parse_decimal(raw["lahsun_rate_rs"]),
-        "remarks": normalize_string(raw["remarks"]),
+        "remarks": normalize_string(raw["remarks"]) or "",
     }
 
 
@@ -266,6 +270,8 @@ def transactions_dlt_resource(
         name=RAW_TABLE_TRANSACTIONS,
         primary_key="source_row_id",
         write_disposition="merge",
+        columns=TRANSACTIONS_DLT_COLUMNS,
+        schema_contract={"columns": "freeze"},
     )
     def _resource() -> Iterator[dict[str, Any]]:
         if rows is not None:
@@ -287,7 +293,8 @@ def vendor_rates_dlt_resource(
     @dlt.resource(
         name=RAW_TABLE_VENDOR_RATES,
         write_disposition="replace",
-        columns={"remarks": {"data_type": "text"}},
+        columns=VENDOR_RATES_DLT_COLUMNS,
+        schema_contract={"columns": "freeze"},
     )
     def _resource() -> Iterator[dict[str, Any]]:
         if rows is not None:
@@ -309,7 +316,8 @@ def customer_rates_dlt_resource(
     @dlt.resource(
         name=RAW_TABLE_CUSTOMER_RATES,
         write_disposition="replace",
-        columns={"remarks": {"data_type": "text"}},
+        columns=CUSTOMER_RATES_DLT_COLUMNS,
+        schema_contract={"columns": "freeze"},
     )
     def _resource() -> Iterator[dict[str, Any]]:
         if rows is not None:

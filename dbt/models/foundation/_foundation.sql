@@ -1,5 +1,5 @@
 -- Foundation placeholder model.
--- Business logic models (stg_*, int_*, dim_*, fact_*, mart_*) will be added in later phases.
--- See docs/source_to_target_mapping.md for the target model catalog.
+-- Staging and intermediate models live under models/staging and models/intermediate.
+-- See docs/source_to_target_mapping.md §0 for the model catalog.
 
 select 1 as foundation_ready

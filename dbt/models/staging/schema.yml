@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: stg_transaction_log
+    description: Typed Transaction Log with resolved dates, totals, and derived lifecycle flags.
+    columns:
+      - name: source_row_id
+        description: Stable content-based row identity from ingestion.
+        tests:
+          - not_null
+          - unique
+      - name: transaction_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Purchase', 'Sale']
+      - name: resolved_transaction_date
+        tests:
+          - not_null
+      - name: total_qty_kg
+        tests:
+          - not_null
+
+  - name: stg_vendor_rates
+    description: Typed vendor rate sheet rows.
+    columns:
+      - name: source_row_id
+        tests:
+          - not_null
+          - unique
+      - name: effective_from
+        tests:
+          - not_null
+      - name: vendor_name
+        tests:
+          - not_null
+
+  - name: stg_customer_rates
+    description: Typed customer rate sheet rows.
+    columns:
+      - name: source_row_id
+        tests:
+          - not_null
+          - unique
+      - name: effective_from
+        tests:
+          - not_null
+      - name: customer_name
+        tests:
+          - not_null

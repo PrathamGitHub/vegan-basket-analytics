@@ -1,8 +1,46 @@
 # Vegan Basket — Source to Target Mapping
 
 > **Status:** Draft — source of truth for ETL implementation
-> **Last updated:** 2026-06-20
+> **Last updated:** 2026-06-21
 > **Depends on:** [business_rules.md](./business_rules.md), [data_dictionary.md](./data_dictionary.md)
+
+---
+
+## 0. Resolved Model Catalog (2026-06-21)
+
+Implementation decisions for the dbt warehouse layer (Phase 2 — staging + intermediate):
+
+| Layer | Model | Purpose | Replaces / alias |
+|---|---|---|---|
+| Staging | `stg_transaction_log` | Typed transactions + derived fields + lifecycle | Alias: `stg_transactions` |
+| Staging | `stg_vendor_rates` | Typed vendor rate sheet | — |
+| Staging | `stg_customer_rates` | Typed customer rate sheet | — |
+| Intermediate | `int_vendor_rate_history` | Unpivoted vendor rates (long format) | Enables point-in-time lookup |
+| Intermediate | `int_customer_rate_history` | Unpivoted customer rates (long format) | Enables point-in-time lookup |
+| Intermediate | `int_transaction_items` | Unpivoted inventory lines + rate lookup | Replaces `int_unpivoted_products` + `int_rate_lookup` |
+| Intermediate | `int_business_events` | Payment/collection events only | Replaces payment path from `int_classified_transactions` |
+
+**Deferred to Phase 2b:** `dim_*`, `fact_*`, `mart_*`, `quality.*` DQ models.
+
+### Staging materialization
+
+- Staging models are **dbt views** over `raw.*` with business standardization applied in SQL.
+- Soft-delete state (`is_deleted`, etc.) is **derived at query time** by joining `etl_source_snapshot` (latest row per `source_row_id`). Python ingestion owns snapshot diffing; dbt does not mutate staging tables.
+- Lifecycle columns exposed: `is_deleted`, `deleted_at`, `deletion_reason`, `last_seen_load_id`, `last_seen_at`.
+
+### Business event split
+
+| Event category | Model | Grain |
+|---|---|---|
+| Inventory (`inventory_purchase`, `customer_sale`) | `int_transaction_items` | One row per source row × product (qty > 0) |
+| Payment (`vendor_payment`, `customer_collection`) | `int_business_events` | One row per source row where `payment_rs != 0` |
+
+Combined rows (qty > 0 and payment ≠ 0) produce lines in **both** models; `source_row_id` preserves lineage.
+
+### Rate lookup
+
+- Rate history remains in staging (ADR-005); `int_*_rate_history` unpivots wide rate columns to `(counterparty, product_code, effective_from, rate_rs)`.
+- `int_transaction_items` joins rate history with `effective_from <= transaction_date`, selecting `MAX(effective_from)`.
 
 ---
 
@@ -28,10 +66,10 @@ flowchart LR
     end
 
     subgraph Intermediate
-        INT1[int_resolved_dates]
-        INT2[int_classified_transactions]
-        INT3[int_unpivoted_products]
-        INT4[int_rate_lookup]
+        INT1[int_vendor_rate_history]
+        INT2[int_customer_rate_history]
+        INT3[int_transaction_items]
+        INT4[int_business_events]
     end
 
     subgraph Dimensions
@@ -60,10 +98,10 @@ flowchart LR
     GF --> GS3
     GS1 & GS2 & GS3 --> API
     API --> STG1 & STG2 & STG3
-    STG1 --> INT1 --> INT2
-    STG1 --> INT3
-    STG2 & STG3 --> INT4
-    INT2 & INT3 & INT4 --> FCT1 & FCT2
+    STG1 --> INT3 & INT4
+    STG2 --> INT1 --> INT3
+    STG3 --> INT2 --> INT3
+    INT3 & INT4 --> FCT1 & FCT2
     STG1 & STG2 & STG3 --> DIM2 & DIM3
     FCT1 & FCT2 --> M1 & M2 & M3 & M4 & M5
 ```

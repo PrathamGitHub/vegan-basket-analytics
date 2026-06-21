@@ -26,6 +26,9 @@ models:
     marts:
       +schema: marts
       +materialized: table
+    quality:
+      +schema: quality
+      +materialized: view
 
 vars:
   timezone: Asia/Kolkata
