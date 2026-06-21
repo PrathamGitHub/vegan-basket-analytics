@@ -410,7 +410,7 @@ gantt
 |---|---|---|
 | **1 — Foundation** | Extract + staging | 3 staging tables populated from live sheet |
 | **2 — Core Transform** | Classification, rate lookup, facts | All 14 DQ test scenarios pass |
-| **3 — Quality** | DQ engine, quarantine, reconciliation | Error rate < 5%; reconciliation green |
+| **3 — Quality** | Validation mart, reconciliation | Warning rate visible; pipeline non-blocking |
 | **4 — Marts & BI** | Mart tables, dashboard | Stakeholder sign-off on metrics |
 
 ---

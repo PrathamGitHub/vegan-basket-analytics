@@ -1,0 +1,73 @@
+version: 2
+
+models:
+  - name: validation_details
+    description: >
+      Row-level data quality warnings for active transaction log rows.
+      Violations never block downstream dashboard generation.
+    columns:
+      - name: validation_id
+        description: Surrogate key for a source row and check (and sub-check when applicable).
+        tests:
+          - not_null
+          - unique
+      - name: source_row_id
+        tests:
+          - not_null
+      - name: check_id
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - quality_unknown_vendor
+                  - quality_unknown_customer
+                  - quality_missing_rate
+                  - quality_future_transaction_date
+                  - quality_invalid_transaction_type
+                  - quality_invalid_payment_mode
+                  - quality_negative_quantity
+                  - quality_negative_payment
+                  - quality_suspicious_business_event
+      - name: severity
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['warning']
+      - name: validated_at
+        tests:
+          - not_null
+
+  - name: validation_summary
+    description: >
+      Per-check and overall validation metrics, including pass rates and quality score.
+      Quality score is the average of per-check pass rates (0–100).
+    columns:
+      - name: summary_id
+        tests:
+          - not_null
+          - unique
+      - name: check_id
+        tests:
+          - not_null
+          - unique
+      - name: check_name
+        tests:
+          - not_null
+      - name: total_active_rows
+        tests:
+          - not_null
+      - name: violation_count
+        tests:
+          - not_null
+      - name: violation_row_count
+        tests:
+          - not_null
+      - name: check_score
+        description: Per-check pass rate on a 0–100 scale.
+        tests:
+          - not_null
+      - name: validated_at
+        tests:
+          - not_null

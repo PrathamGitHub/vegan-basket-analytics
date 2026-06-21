@@ -115,7 +115,7 @@ docker compose exec analytics make test
 
 1. Implement Google Sheets extraction via dlt
 2. Build dbt staging → intermediate → fact/mart models per `docs/`
-3. Implement DQ engine (rules above) and quarantine flow
+3. Implement DQ validation mart (`quality.validation_*`) and quarantine flow
 4. Wire Rill to mart tables
 
 ## License

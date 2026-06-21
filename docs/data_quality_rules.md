@@ -1,7 +1,7 @@
 # Vegan Basket — Data Quality Rules
 
 > **Status:** Draft — source of truth for ETL implementation
-> **Last updated:** 2026-06-20
+> **Last updated:** 2026-06-21
 > **Depends on:** [business_rules.md](./business_rules.md), [data_dictionary.md](./data_dictionary.md)
 
 ---
@@ -35,6 +35,43 @@ flowchart TD
 ```
 
 Example: `stg_transaction_log_missing_vendor`
+
+### 1.3 Validation Mart (Phase 2 — Implemented)
+
+Warning-oriented checks run in dbt after staging and intermediate models. **Violations never block dashboard generation.**
+
+| Model | Grain | Purpose |
+|---|---|---|
+| `quality.validation_details` | source row × check (× sub-check) | Row-level warnings for founder review |
+| `quality.validation_summary` | check + one `overall` row | Pass rates, violation counts, quality score |
+
+**Quality score (0–100):** Average of per-check pass rates, where each check scores `(1 − violating_rows / active_rows) × 100`.
+
+**Overall metrics on the `overall` row:**
+
+| Column | Meaning |
+|---|---|
+| `quality_score` | Average of the nine per-check scores |
+| `row_pass_rate_pct` | Share of active rows with zero warnings |
+| `warning_rate_pct` | Share of active rows with at least one warning |
+
+**Active checks (all `warning` severity):**
+
+| Check ID | Condition |
+|---|---|
+| `quality_unknown_vendor` | Purchase vendor not in Vendor Rates sheet |
+| `quality_unknown_customer` | Sale customer not in Customer Rates sheet |
+| `quality_missing_rate` | Counterparty in rates sheet but no applicable rate for date/product |
+| `quality_future_transaction_date` | `resolved_transaction_date` after today (IST) |
+| `quality_invalid_transaction_type` | Type not `Purchase` or `Sale` |
+| `quality_invalid_payment_mode` | Non-zero payment with mode other than `Cash` / `Online` |
+| `quality_negative_quantity` | Any product quantity below zero |
+| `quality_negative_payment` | `payment_rs` below zero (refund/adjustment) |
+| `quality_suspicious_business_event` | Both names populated; vendor on sale; customer on purchase; no-op row |
+
+Suspicious-event sub-checks: `both_counterparties_populated`, `vendor_on_sale`, `customer_on_purchase`, `noop_row`.
+
+dbt tests on structural columns remain hard failures; business-rule tests use `severity: warn` so the pipeline completes and warnings surface in the quality tables.
 
 ---
 

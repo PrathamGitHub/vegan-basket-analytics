@@ -420,6 +420,25 @@ flowchart LR
 | **Definition** | Customers with at least one transaction in period |
 | **Formula** | `COUNT(DISTINCT customer_key)` from facts in period |
 
+### 10.8 `data_quality_score`
+
+| Attribute | Value |
+|---|---|
+| **Definition** | Composite score reflecting per-check pass rates |
+| **Formula** | `AVG((1 − violating_rows / active_rows) × 100)` across nine validation checks |
+| **Grain** | per pipeline run |
+| **Source table** | `quality.validation_summary` (`check_id = 'overall'`) |
+| **Unit** | 0–100 |
+
+### 10.9 `data_quality_warning_rate`
+
+| Attribute | Value |
+|---|---|
+| **Definition** | Share of active transaction rows with at least one warning |
+| **Formula** | `rows_with_warnings / active_rows × 100` |
+| **Grain** | per pipeline run |
+| **Source table** | `quality.validation_summary` (`check_id = 'overall'`) |
+
 ---
 
 ## 11. Mart Tables (Recommended)

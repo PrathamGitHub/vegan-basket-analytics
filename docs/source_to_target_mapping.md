@@ -19,8 +19,10 @@ Implementation decisions for the dbt warehouse layer (Phase 2 — staging + inte
 | Intermediate | `int_customer_rate_history` | Unpivoted customer rates (long format) | Enables point-in-time lookup |
 | Intermediate | `int_transaction_items` | Unpivoted inventory lines + rate lookup | Replaces `int_unpivoted_products` + `int_rate_lookup` |
 | Intermediate | `int_business_events` | Payment/collection events only | Replaces payment path from `int_classified_transactions` |
+| Quality | `validation_details` | Row-level DQ warnings | Non-blocking; founder review queue |
+| Quality | `validation_summary` | Per-check metrics + quality score | Dashboard KPIs |
 
-**Deferred to Phase 2b:** `dim_*`, `fact_*`, `mart_*`, `quality.*` DQ models.
+**Deferred to Phase 2b:** `dim_*`, `fact_*`, `mart_*`.
 
 ### Staging materialization
 

@@ -11,10 +11,14 @@ models:
           - unique
       - name: transaction_type
         tests:
-          - not_null
+          - not_null:
+              config:
+                severity: warn
           - accepted_values:
               arguments:
                 values: ['Purchase', 'Sale']
+              config:
+                severity: warn
       - name: resolved_transaction_date
         tests:
           - not_null
